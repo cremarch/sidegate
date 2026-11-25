@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "simple-small-shell",
+    "slug": "simple-small-shell",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    }
+  }
+}
