@@ -1,6 +1,6 @@
-# simple-small-shell
+# Sidegate
 
-iPhone / iPad 向けの、小さくて操作がわかりやすい SSH ターミナル。
+iPhone / iPad 向けの、小さくて操作がわかりやすい SSH ターミナル。名前は「通用門(side gate)」から。Mac に入るための小さな入口。
 
 **アプリを開いたら、前回の続きがすぐ出る。** 操作は「開く」だけにして、タブやペイン分割などの管理は接続先の herdr / tmux に任せる。
 

@@ -1,5 +1,5 @@
 {
-  description = "simple-small-shell: iPhone / iPad 向けの小さな SSH ターミナル";
+  description = "sidegate: iPhone / iPad 向けの小さな SSH ターミナル";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

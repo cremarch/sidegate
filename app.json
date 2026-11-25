@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "simple-small-shell",
-    "slug": "simple-small-shell",
+    "name": "Sidegate",
+    "slug": "sidegate",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.cremarch.sidegate"
     }
   }
 }

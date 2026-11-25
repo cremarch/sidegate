@@ -1,4 +1,4 @@
-# simple-small-shell
+# Sidegate
 
 iPhone / iPad 向けの小さな SSH ターミナル。概要・機能の範囲・進め方は `README.md`、画面は `docs/wireframes.drawio` を正とする。
 
