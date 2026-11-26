@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# TLC (TLA+ の検査器) の作業ファイル
+docs/reconnect/states/
+docs/reconnect/*_TTrace_*

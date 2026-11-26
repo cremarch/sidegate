@@ -1,0 +1,55 @@
+# 設定を入力して接続し、コマンドを 1 つ実行する。
+#
+#   maestro test -e USERNAME=$(whoami) .maestro/connect.yaml
+#
+# 事前に、アプリの公開鍵を接続先の ~/.ssh/authorized_keys に登録しておく。
+appId: dev.cremarch.sidegate
+env:
+  HOST: 127.0.0.1
+  PORT: "22"
+  COMMAND: ""
+---
+- runFlow:
+    when:
+      visible:
+        id: open-settings
+    commands:
+      - tapOn:
+          id: open-settings
+- tapOn:
+    id: host
+- eraseText: 60
+- inputText: ${HOST}
+- tapOn:
+    id: port
+- eraseText: 10
+- inputText: ${PORT}
+- tapOn:
+    id: username
+- eraseText: 60
+- inputText: ${USERNAME}
+- tapOn:
+    id: command
+- eraseText: 60
+- runFlow:
+    when:
+      true: ${COMMAND != ''}
+    commands:
+      - inputText: ${COMMAND}
+- scrollUntilVisible:
+    element:
+      id: done
+- tapOn:
+    id: done
+- runFlow:
+    when:
+      visible: 信頼して接続
+    commands:
+      - tapOn: 信頼して接続
+- extendedWaitUntil:
+    visible: ● 接続中.*
+    timeout: 15000
+- tapOn:
+    point: 50%,40%
+- inputText: echo sidegate-ok 日本語
+- pressKey: Enter

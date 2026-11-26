@@ -8,7 +8,16 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "dev.cremarch.sidegate"
-    }
+      "bundleIdentifier": "dev.cremarch.sidegate",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "同じネットワーク上の Mac に SSH で接続するために使います。"
+      },
+      "config": {
+        "usesNonExemptEncryption": true
+      }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }
