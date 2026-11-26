@@ -75,7 +75,14 @@ export function SetupScreen({ initial, onDone }: Props) {
             autoCorrect={false}
             keyboardType="url"
           />
-          <TextInput testID="port" style={styles.field} value={port} onChangeText={setPort} placeholder="ポート" keyboardType="number-pad" />
+          <TextInput
+            testID="port"
+            style={styles.field}
+            value={port}
+            onChangeText={setPort}
+            placeholder="ポート"
+            keyboardType="number-pad"
+          />
           <TextInput
             style={styles.field}
             testID="username"
@@ -165,6 +172,13 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 15, color: '#111111' },
   primary: { backgroundColor: '#1a73e8', borderRadius: 8, paddingVertical: 12, alignItems: 'center', marginTop: 20 },
   primaryText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  danger: { borderWidth: 1, borderColor: '#c62828', borderRadius: 8, paddingVertical: 10, alignItems: 'center', marginTop: 20 },
+  danger: {
+    borderWidth: 1,
+    borderColor: '#c62828',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 20,
+  },
   dangerText: { color: '#c62828', fontSize: 15 },
 });
