@@ -18,10 +18,12 @@ type Props = {
   onOpenSettings: () => void;
 };
 
+type HostKeyResult = 'trusted' | 'declined' | 'mismatch';
+
 /** 初回は指紋を見せて承認を求め、以後は保存した指紋と一致するときだけ通す。 */
-async function verifyHostKey(host: string, key: SshHostKey): Promise<boolean> {
+async function checkHostKey(host: string, key: SshHostKey): Promise<HostKeyResult> {
   const known = await loadKnownHost();
-  if (known) return known.fingerprint === key.fingerprint;
+  if (known) return known.fingerprint === key.fingerprint ? 'trusted' : 'mismatch';
   const trusted = await new Promise<boolean>((resolve) => {
     Alert.alert(
       '初めての接続先です',
@@ -33,12 +35,16 @@ async function verifyHostKey(host: string, key: SshHostKey): Promise<boolean> {
       { cancelable: false },
     );
   });
-  if (trusted) await saveKnownHost({ algorithm: key.algorithm, fingerprint: key.fingerprint });
-  return trusted;
+  if (!trusted) return 'declined';
+  await saveKnownHost({ algorithm: key.algorithm, fingerprint: key.fingerprint });
+  return 'trusted';
 }
 
-function describeError(error: unknown): string {
-  if (SshError.is(error, 'HOST_KEY_REJECTED')) return '接続先の指紋が登録と違うか、承認されませんでした';
+function describeError(error: unknown, hostKey: HostKeyResult | null): string {
+  if (hostKey === 'mismatch') {
+    return '接続先の指紋が登録と違います。別の機械につながっているおそれがあります。接続先を変えた覚えがあるときだけ、設定で登録を消してください';
+  }
+  if (hostKey === 'declined') return '接続を取りやめました';
   if (SshError.is(error, 'AUTH_FAILED')) return '認証に失敗しました。公開鍵が Mac に登録されているか確認してください';
   if (SshError.is(error, 'TIMEOUT') || SshError.is(error, 'CONNECT')) return '接続先に届きません';
   return error instanceof Error ? error.message : String(error);
@@ -56,6 +62,7 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
     const abort = new AbortController();
     let connection: SshConnection | null = null;
     let closed = false;
+    let hostKey: HostKeyResult | null = null;
     const disconnected = (reason: string) => {
       if (closed) return;
       shell.current = null;
@@ -71,7 +78,10 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
           port: settings.port,
           username: settings.username,
           auth: { type: 'privateKey', privateKey: await loadOrCreatePrivateKey() },
-          verifyHostKey: (key) => verifyHostKey(settings.host, key),
+          verifyHostKey: async (key) => {
+            hostKey = await checkHostKey(settings.host, key);
+            return hostKey === 'trusted';
+          },
           hostKeyAlgorithms: known ? [known.algorithm] : undefined,
           onDisconnected: disconnected,
           signal: abort.signal,
@@ -95,7 +105,7 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
         opened.resize(size.current.cols, size.current.rows);
         setStatus({ kind: 'connected' });
       } catch (error) {
-        if (!SshError.is(error, 'CANCELLED')) disconnected(describeError(error));
+        if (!SshError.is(error, 'CANCELLED')) disconnected(describeError(error, hostKey));
       }
     })();
 
@@ -123,10 +133,10 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.bar}>
-        <Text style={styles.status} numberOfLines={1}>
+        <Text style={styles.status} numberOfLines={1} testID="status">
           {label} — {settings.host}
         </Text>
-        <Pressable onPress={onOpenSettings} hitSlop={8}>
+        <Pressable onPress={onOpenSettings} hitSlop={8} testID="open-settings">
           <Text style={styles.link}>設定</Text>
         </Pressable>
       </View>
@@ -136,7 +146,7 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
           <View style={styles.banner}>
             <Text style={styles.bannerTitle}>接続が切れました</Text>
             <Text style={styles.bannerReason}>{status.reason}</Text>
-            <Pressable style={styles.primary} onPress={() => setAttempt((n) => n + 1)}>
+            <Pressable style={styles.primary} onPress={() => setAttempt((n) => n + 1)} testID="retry">
               <Text style={styles.primaryText}>今すぐ再試行</Text>
             </Pressable>
           </View>

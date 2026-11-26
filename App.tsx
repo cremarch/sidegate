@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import * as DevClient from 'expo-dev-client';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SetupScreen } from './src/SetupScreen';
 import { TerminalScreen } from './src/TerminalScreen';
 import { loadSettings, type Settings } from './src/store';
+
+// 開発ビルドの歯車ボタンは右上の「設定」に重なるので隠す。開発メニューは Ctrl+D で開ける。
+if (__DEV__) DevClient.setToolsButtonVisible(false);
 
 export default function App() {
   const [loaded, setLoaded] = useState(false);

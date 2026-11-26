@@ -67,6 +67,7 @@ export function SetupScreen({ initial, onDone }: Props) {
           <Text style={styles.label}>接続先</Text>
           <TextInput
             style={styles.field}
+            testID="host"
             value={host}
             onChangeText={setHost}
             placeholder="ホスト(例: mac.example.ts.net)"
@@ -74,9 +75,10 @@ export function SetupScreen({ initial, onDone }: Props) {
             autoCorrect={false}
             keyboardType="url"
           />
-          <TextInput style={styles.field} value={port} onChangeText={setPort} placeholder="ポート" keyboardType="number-pad" />
+          <TextInput testID="port" style={styles.field} value={port} onChangeText={setPort} placeholder="ポート" keyboardType="number-pad" />
           <TextInput
             style={styles.field}
+            testID="username"
             value={username}
             onChangeText={setUsername}
             placeholder="ユーザー"
@@ -87,6 +89,7 @@ export function SetupScreen({ initial, onDone }: Props) {
           <Text style={styles.label}>接続後に実行するコマンド</Text>
           <TextInput
             style={styles.field}
+            testID="command"
             value={command}
             onChangeText={setCommand}
             placeholder="herdr"
@@ -99,7 +102,12 @@ export function SetupScreen({ initial, onDone }: Props) {
           <Text style={[styles.field, styles.mono]} numberOfLines={2} selectable>
             {publicKey || '生成しています…'}
           </Text>
-          <Pressable style={styles.button} onPress={() => Clipboard.setStringAsync(publicKey)} disabled={!publicKey}>
+          <Pressable
+            testID="copy-public-key"
+            style={styles.button}
+            onPress={() => Clipboard.setStringAsync(publicKey)}
+            disabled={!publicKey}
+          >
             <Text style={styles.buttonText}>公開鍵をコピー</Text>
           </Pressable>
           <Text style={styles.hint}>コピーした公開鍵を Mac の ~/.ssh/authorized_keys に追加する</Text>
@@ -108,8 +116,12 @@ export function SetupScreen({ initial, onDone }: Props) {
           <Text style={[styles.field, styles.mono]} numberOfLines={1}>
             {knownHost ? `${knownHost.fingerprint}(登録済み)` : '未登録(初回接続時に確認します)'}
           </Text>
+          <Text style={styles.hint}>
+            Mac で ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub を実行すると、照合する指紋が表示される
+          </Text>
           {knownHost && (
             <Pressable
+              testID="forget-known-host"
               style={styles.button}
               onPress={async () => {
                 await forgetKnownHost();
@@ -120,7 +132,7 @@ export function SetupScreen({ initial, onDone }: Props) {
             </Pressable>
           )}
 
-          <Pressable style={styles.primary} onPress={done}>
+          <Pressable testID="done" style={styles.primary} onPress={done}>
             <Text style={styles.primaryText}>完了</Text>
           </Pressable>
           <Pressable style={styles.danger} onPress={regenerate}>
