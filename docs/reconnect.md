@@ -4,6 +4,7 @@ M2(使い勝手)で入れる自動再接続の設計。実装の前に、状態�
 
 - 遷移表: この文書
 - TLA+ の仕様: [`reconnect/Reconnect.tla`](reconnect/Reconnect.tla)
+- 実装: [`../src/session.ts`](../src/session.ts)
 
 ## 決めたこと
 

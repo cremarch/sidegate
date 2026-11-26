@@ -1,121 +1,61 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TerminalView, type TerminalViewRef } from 'expo-libghostty';
-import { connect, SshError, type SshConnection, type SshHostKey, type SshShell } from '@osuki-dev/react-native-ssh';
 
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { createKeyboardInputFilter } from './keyboardInput';
-import { loadKnownHost, loadOrCreatePrivateKey, saveKnownHost, type Settings } from './store';
-
-type Status =
-  | { kind: 'connecting' }
-  | { kind: 'connected' }
-  | { kind: 'disconnected'; reason: string };
+import { Session, type Phase } from './session';
+import type { Settings } from './store';
 
 type Props = {
   settings: Settings;
   onOpenSettings: () => void;
 };
 
-type HostKeyResult = 'trusted' | 'declined' | 'mismatch';
-
-/** 初回は指紋を見せて承認を求め、以後は保存した指紋と一致するときだけ通す。 */
-async function checkHostKey(host: string, key: SshHostKey): Promise<HostKeyResult> {
-  const known = await loadKnownHost();
-  if (known) return known.fingerprint === key.fingerprint ? 'trusted' : 'mismatch';
-  const trusted = await new Promise<boolean>((resolve) => {
-    Alert.alert(
-      '初めての接続先です',
-      `Mac 側で表示した指紋と同じことを確認してください。\n\n${host}\n${key.algorithm}\n${key.fingerprint}`,
-      [
-        { text: 'キャンセル', style: 'cancel', onPress: () => resolve(false) },
-        { text: '信頼して接続', onPress: () => resolve(true) },
-      ],
-      { cancelable: false },
-    );
-  });
-  if (!trusted) return 'declined';
-  await saveKnownHost({ algorithm: key.algorithm, fingerprint: key.fingerprint });
-  return 'trusted';
-}
-
-function describeError(error: unknown, hostKey: HostKeyResult | null): string {
-  if (hostKey === 'mismatch') {
-    return '接続先の指紋が登録と違います。別の機械につながっているおそれがあります。接続先を変えた覚えがあるときだけ、設定で登録を消してください';
-  }
-  if (hostKey === 'declined') return '接続を取りやめました';
-  if (SshError.is(error, 'AUTH_FAILED')) return '認証に失敗しました。公開鍵が Mac に登録されているか確認してください';
-  if (SshError.is(error, 'TIMEOUT') || SshError.is(error, 'CONNECT')) return '接続先に届きません';
-  return error instanceof Error ? error.message : String(error);
-}
+const LABELS: Record<Phase['kind'], string> = {
+  connecting: '◌ 接続しています…',
+  awaitingTrust: '◌ 接続先の確認',
+  connected: '● 接続中',
+  waiting: '○ 切断(まもなく再試行)',
+  stopped: '○ 切断',
+};
 
 export function TerminalScreen({ settings, onOpenSettings }: Props) {
   const terminal = useRef<TerminalViewRef>(null);
-  const shell = useRef<SshShell | null>(null);
+  const session = useRef<Session | null>(null);
   const size = useRef({ cols: 80, rows: 24 });
-  const [status, setStatus] = useState<Status>({ kind: 'connecting' });
-  const [attempt, setAttempt] = useState(0);
-  const [filterInput] = useState(() => createKeyboardInputFilter((bytes) => shell.current?.write(bytes)));
+  const [phase, setPhase] = useState<Phase>({ kind: 'connecting' });
+  const [filterInput] = useState(() => createKeyboardInputFilter((bytes) => session.current?.write(bytes)));
 
   useEffect(() => {
-    const abort = new AbortController();
-    let connection: SshConnection | null = null;
-    let closed = false;
-    let hostKey: HostKeyResult | null = null;
-    const disconnected = (reason: string) => {
-      if (closed) return;
-      shell.current = null;
-      setStatus({ kind: 'disconnected', reason });
-    };
+    const created = new Session(settings, {
+      onPhase: setPhase,
+      onData: (data) => void terminal.current?.write(bytesToBase64(data)),
+    });
+    session.current = created;
+    created.resize(size.current.cols, size.current.rows);
+    created.start();
 
-    setStatus({ kind: 'connecting' });
-    (async () => {
-      try {
-        const known = await loadKnownHost();
-        connection = await connect({
-          host: settings.host,
-          port: settings.port,
-          username: settings.username,
-          auth: { type: 'privateKey', privateKey: await loadOrCreatePrivateKey() },
-          verifyHostKey: async (key) => {
-            hostKey = await checkHostKey(settings.host, key);
-            return hostKey === 'trusted';
-          },
-          hostKeyAlgorithms: known ? [known.algorithm] : undefined,
-          onDisconnected: disconnected,
-          signal: abort.signal,
-        });
-        const opened = await connection.openShell(
-          {
-            ...size.current,
-            command: settings.command.trim() || undefined,
-            // これがないとシェルが UTF-8 を知らず、日本語の入力が文字化けする。
-            env: { LANG: 'en_US.UTF-8' },
-          },
-          {
-            onData: (data) => {
-              void terminal.current?.write(bytesToBase64(new Uint8Array(data)));
-            },
-            onClosed: () => disconnected('セッションが終了しました'),
-          },
-        );
-        if (closed) return;
-        shell.current = opened;
-        opened.resize(size.current.cols, size.current.rows);
-        setStatus({ kind: 'connected' });
-      } catch (error) {
-        if (!SshError.is(error, 'CANCELLED')) disconnected(describeError(error, hostKey));
+    // コントロールセンターを開くなどの一時的な中断 (inactive) は、背面とは見なさない。
+    let inBackground = AppState.currentState === 'background';
+    if (inBackground) created.enterBackground();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && !inBackground) {
+        inBackground = true;
+        created.enterBackground();
+      } else if (state === 'active' && inBackground) {
+        inBackground = false;
+        created.enterForeground();
       }
-    })();
+    });
 
     return () => {
-      closed = true;
-      abort.abort();
-      shell.current = null;
-      void connection?.disconnect();
+      subscription.remove();
+      session.current = null;
+      created.dispose();
     };
-  }, [settings, attempt]);
+  }, [settings]);
 
   const onInput = useCallback(
     (event: { nativeEvent: { data: string } }) => filterInput(base64ToBytes(event.nativeEvent.data)),
@@ -123,18 +63,18 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
   );
 
   const onResize = useCallback((event: { nativeEvent: { cols: number; rows: number } }) => {
-    size.current = { cols: event.nativeEvent.cols, rows: event.nativeEvent.rows };
-    shell.current?.resize(size.current.cols, size.current.rows);
+    size.current = {
+      cols: event.nativeEvent.cols,
+      rows: event.nativeEvent.rows,
+    };
+    session.current?.resize(size.current.cols, size.current.rows);
   }, []);
-
-  const label =
-    status.kind === 'connected' ? '● 接続中' : status.kind === 'connecting' ? '◌ 接続しています…' : '○ 切断';
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.bar}>
         <Text style={styles.status} numberOfLines={1} testID="status">
-          {label} — {settings.host}
+          {LABELS[phase.kind]} — {settings.host}
         </Text>
         <Pressable onPress={onOpenSettings} hitSlop={8} testID="open-settings">
           <Text style={styles.link}>設定</Text>
@@ -142,13 +82,42 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
       </View>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <TerminalView ref={terminal} style={styles.fill} fontSize={13} onInput={onInput} onResize={onResize} />
-        {status.kind === 'disconnected' && (
-          <View style={styles.banner}>
-            <Text style={styles.bannerTitle}>接続が切れました</Text>
-            <Text style={styles.bannerReason}>{status.reason}</Text>
-            <Pressable style={styles.primary} onPress={() => setAttempt((n) => n + 1)} testID="retry">
-              <Text style={styles.primaryText}>今すぐ再試行</Text>
-            </Pressable>
+        {phase.kind === 'awaitingTrust' && (
+          <View style={styles.overlay} pointerEvents="box-none">
+            <View style={styles.banner} testID="trust-prompt">
+              <Text style={styles.bannerTitle}>初めての接続先です</Text>
+              <Text style={styles.bannerReason}>Mac 側で表示した指紋と同じことを確認してください。</Text>
+              <Text style={styles.fingerprint} selectable>
+                {settings.host}
+                {'\n'}
+                {phase.hostKey.algorithm}
+                {'\n'}
+                {phase.hostKey.fingerprint}
+              </Text>
+              <Pressable style={styles.primary} onPress={() => session.current?.acceptTrust()} testID="trust-accept">
+                <Text style={styles.primaryText}>信頼して接続</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondary}
+                onPress={() => session.current?.declineTrust()}
+                testID="trust-decline"
+              >
+                <Text style={styles.secondaryText}>キャンセル</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+        {(phase.kind === 'waiting' || phase.kind === 'stopped') && (
+          <View style={styles.overlay} pointerEvents="box-none">
+            <View style={styles.banner} testID="disconnected">
+              <Text style={styles.bannerTitle}>
+                {phase.kind === 'waiting' ? 'まもなく再試行します' : '接続していません'}
+              </Text>
+              <Text style={styles.bannerReason}>{phase.reason}</Text>
+              <Pressable style={styles.primary} onPress={() => session.current?.retryNow()} testID="retry">
+                <Text style={styles.primaryText}>今すぐ再試行</Text>
+              </Pressable>
+            </View>
           </View>
         )}
       </KeyboardAvoidingView>
@@ -168,11 +137,17 @@ const styles = StyleSheet.create({
   },
   status: { flex: 1, color: '#d4d4d4', fontSize: 13 },
   link: { color: '#6cb0ff', fontSize: 15 },
-  banner: {
+  overlay: {
     position: 'absolute',
-    left: 24,
-    right: 24,
-    top: '30%',
+    left: 0,
+    right: 0,
+    top: '20%',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  banner: {
+    width: '100%',
+    maxWidth: 420,
     padding: 16,
     borderRadius: 12,
     backgroundColor: '#ffffff',
@@ -180,6 +155,20 @@ const styles = StyleSheet.create({
   },
   bannerTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
   bannerReason: { fontSize: 13, color: '#444444' },
-  primary: { backgroundColor: '#1a73e8', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
+  fingerprint: { fontFamily: 'Menlo', fontSize: 12, color: '#111111' },
+  primary: {
+    backgroundColor: '#1a73e8',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
   primaryText: { color: '#ffffff', fontWeight: '600' },
+  secondary: {
+    borderWidth: 1,
+    borderColor: '#777777',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  secondaryText: { color: '#111111' },
 });
