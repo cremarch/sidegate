@@ -25,11 +25,23 @@ export function SetupScreen({ initial, onDone }: Props) {
   const [command, setCommand] = useState(initial?.command ?? 'herdr');
   const [publicKey, setPublicKey] = useState('');
   const [knownHost, setKnownHost] = useState<KnownHost | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     void loadPublicKey().then(setPublicKey);
     void loadKnownHost().then(setKnownHost);
   }, []);
+
+  // 押しても見た目が変わらないと、コピーできたのか分からない。
+  const copyPublicKey = async () => {
+    try {
+      if (!(await Clipboard.setStringAsync(publicKey))) throw new Error('クリップボードに書き込めませんでした');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      Alert.alert('コピーできませんでした', error instanceof Error ? error.message : String(error));
+    }
+  };
 
   const done = async () => {
     const portNumber = Number(port);
@@ -109,13 +121,8 @@ export function SetupScreen({ initial, onDone }: Props) {
           <Text style={[styles.field, styles.mono]} numberOfLines={2} selectable>
             {publicKey || '生成しています…'}
           </Text>
-          <Pressable
-            testID="copy-public-key"
-            style={styles.button}
-            onPress={() => Clipboard.setStringAsync(publicKey)}
-            disabled={!publicKey}
-          >
-            <Text style={styles.buttonText}>公開鍵をコピー</Text>
+          <Pressable testID="copy-public-key" style={styles.button} onPress={copyPublicKey} disabled={!publicKey}>
+            <Text style={styles.buttonText}>{copied ? 'コピーしました' : '公開鍵をコピー'}</Text>
           </Pressable>
           <Text style={styles.hint}>コピーした公開鍵を Mac の ~/.ssh/authorized_keys に追加する</Text>
 
