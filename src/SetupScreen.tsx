@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 
+import { toPlainText } from './plainText';
 import {
   forgetKnownHost,
   loadKnownHost,
@@ -110,7 +111,7 @@ export function SetupScreen({ initial, onDone }: Props) {
             style={styles.field}
             testID="command"
             value={command}
-            onChangeText={setCommand}
+            onChangeText={(text) => setCommand(toPlainText(text))}
             placeholder="herdr"
             autoCapitalize="none"
             autoCorrect={false}
