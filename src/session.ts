@@ -25,6 +25,12 @@ type HostKeyResult = TrustAnswer | 'mismatch';
 
 const PROBE_TIMEOUT_MS = 3000;
 const MAX_RETRY_DELAY_MS = 30000;
+/**
+ * 回線が黙って切れたことに気づくまでの時間を決める。既定 (15 秒 × 3 回) では
+ * 数十秒のあいだ、切れた画面に「接続中」と出たまま入力が届かなかった。
+ */
+const KEEPALIVE_INTERVAL_MS = 5000;
+const KEEPALIVE_MAX = 3;
 /** 初回は利用者が指紋を見比べる時間が要る。 */
 const FIRST_CONNECT_TIMEOUT_MS = 120000;
 
@@ -160,6 +166,8 @@ export class Session {
         },
         hostKeyAlgorithms: known ? [known.algorithm] : undefined,
         connectTimeoutMs: known ? undefined : FIRST_CONNECT_TIMEOUT_MS,
+        keepaliveIntervalMs: KEEPALIVE_INTERVAL_MS,
+        keepaliveMax: KEEPALIVE_MAX,
         onDisconnected: () => {
           // 接続を開く途中で切れた場合は、openShell の失敗として扱われる。
           if (current() && this.phase.kind === 'connected') this.wait('接続が切れました');
