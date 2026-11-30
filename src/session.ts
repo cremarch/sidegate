@@ -194,7 +194,7 @@ export class Session {
             if (!current() || this.phase.kind !== 'connected') return;
             // 終了コードがあれば相手側でコマンドが終わった。なければ回線が切れた。
             if (exitCode === undefined) this.wait('接続が切れました');
-            else this.stop('セッションが終了しました');
+            else this.stop(exitReason(exitCode));
           },
         },
       );
@@ -264,4 +264,10 @@ export class Session {
     this.failures = 0;
     void this.connect();
   }
+}
+
+// 0 以外で終わったコマンドは、たいてい理由を画面に書いている。
+function exitReason(exitCode: number): string {
+  if (exitCode === 0) return 'コマンドが終了しました';
+  return `コマンドが終了しました(終了コード ${exitCode})。画面のメッセージを確認してください`;
 }
