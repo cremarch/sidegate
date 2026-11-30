@@ -6,12 +6,15 @@ import { TerminalView, type TerminalViewRef } from 'expo-libghostty';
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { createKeyboardInputFilter } from './keyboardInput';
 import { Session, type Phase } from './session';
-import type { Settings } from './store';
+import { DEFAULT_FONT_SIZE_PERCENT, type Settings } from './store';
 
 type Props = {
   settings: Settings;
   onOpenSettings: () => void;
 };
+
+/** 文字サイズ 100% のときの大きさ。iPhone と iPad の実機で読みやすかった値。 */
+const BASE_FONT_SIZE = 10.5;
 
 const LABELS: Record<Phase['kind'], string> = {
   connecting: '◌ 接続しています…',
@@ -57,6 +60,8 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
     };
   }, [settings]);
 
+  const fontSize = (BASE_FONT_SIZE * (settings.fontSizePercent ?? DEFAULT_FONT_SIZE_PERCENT)) / 100;
+
   const onInput = useCallback(
     (event: { nativeEvent: { data: string } }) => filterInput(base64ToBytes(event.nativeEvent.data)),
     [filterInput],
@@ -81,7 +86,7 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
         </Pressable>
       </View>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <TerminalView ref={terminal} style={styles.fill} fontSize={13} onInput={onInput} onResize={onResize} />
+        <TerminalView ref={terminal} style={styles.fill} fontSize={fontSize} onInput={onInput} onResize={onResize} />
         {phase.kind === 'awaitingTrust' && (
           <View style={styles.overlay} pointerEvents="box-none">
             <View style={styles.banner} testID="trust-prompt">

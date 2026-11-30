@@ -7,7 +7,14 @@ export type Settings = {
   username: string;
   /** 接続後に実行するコマンド。空ならログインシェルを開く。 */
   command: string;
+  /** 端末の文字サイズ (%)。この項目ができる前に保存した設定にはない。 */
+  fontSizePercent?: number;
 };
+
+export const DEFAULT_FONT_SIZE_PERCENT = 100;
+export const MIN_FONT_SIZE_PERCENT = 50;
+export const MAX_FONT_SIZE_PERCENT = 200;
+export const FONT_SIZE_PERCENT_STEP = 10;
 
 export type KnownHost = {
   algorithm: string;
