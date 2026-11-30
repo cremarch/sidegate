@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 
 import { toPlainText } from './plainText';
 import {
+  DEFAULT_FONT_SIZE_PERCENT,
+  FONT_SIZE_PERCENT_STEP,
+  MAX_FONT_SIZE_PERCENT,
+  MIN_FONT_SIZE_PERCENT,
   forgetKnownHost,
   loadKnownHost,
   loadPublicKey,
@@ -24,6 +28,7 @@ export function SetupScreen({ initial, onDone }: Props) {
   const [port, setPort] = useState(String(initial?.port ?? 22));
   const [username, setUsername] = useState(initial?.username ?? '');
   const [command, setCommand] = useState(initial?.command ?? 'herdr');
+  const [fontSizePercent, setFontSizePercent] = useState(initial?.fontSizePercent ?? DEFAULT_FONT_SIZE_PERCENT);
   const [publicKey, setPublicKey] = useState('');
   const [knownHost, setKnownHost] = useState<KnownHost | null>(null);
   const [copied, setCopied] = useState(false);
@@ -44,13 +49,22 @@ export function SetupScreen({ initial, onDone }: Props) {
     }
   };
 
+  const changeFontSize = (delta: number) =>
+    setFontSizePercent((current) => Math.min(MAX_FONT_SIZE_PERCENT, Math.max(MIN_FONT_SIZE_PERCENT, current + delta)));
+
   const done = async () => {
     const portNumber = Number(port);
     if (!host.trim() || !username.trim() || !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
       Alert.alert('入力を確認してください', 'ホスト、ユーザー、ポート(1〜65535)が必要です。');
       return;
     }
-    const settings: Settings = { host: host.trim(), port: portNumber, username: username.trim(), command };
+    const settings: Settings = {
+      host: host.trim(),
+      port: portNumber,
+      username: username.trim(),
+      command,
+      fontSizePercent,
+    };
     // 接続先を変えたら、前の接続先の指紋は使えない。
     if (initial && (initial.host !== settings.host || initial.port !== settings.port)) await forgetKnownHost();
     await saveSettings(settings);
@@ -118,6 +132,29 @@ export function SetupScreen({ initial, onDone }: Props) {
           />
           <Text style={styles.hint}>空欄ならログインシェルを開く</Text>
 
+          <Text style={styles.label}>文字サイズ</Text>
+          <View style={styles.stepper}>
+            <Pressable
+              testID="font-size-down"
+              style={styles.stepperButton}
+              onPress={() => changeFontSize(-FONT_SIZE_PERCENT_STEP)}
+              disabled={fontSizePercent <= MIN_FONT_SIZE_PERCENT}
+            >
+              <Text style={styles.stepperSign}>−</Text>
+            </Pressable>
+            <Text style={styles.stepperValue} testID="font-size">
+              {fontSizePercent}%
+            </Text>
+            <Pressable
+              testID="font-size-up"
+              style={styles.stepperButton}
+              onPress={() => changeFontSize(FONT_SIZE_PERCENT_STEP)}
+              disabled={fontSizePercent >= MAX_FONT_SIZE_PERCENT}
+            >
+              <Text style={styles.stepperSign}>＋</Text>
+            </Pressable>
+          </View>
+
           <Text style={styles.label}>このアプリの鍵</Text>
           <Text style={[styles.field, styles.mono]} numberOfLines={2} selectable>
             {publicKey || '生成しています…'}
@@ -175,6 +212,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#111111',
   },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stepperButton: {
+    width: 56,
+    borderWidth: 1,
+    borderColor: '#777777',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  stepperSign: { fontSize: 18, color: '#111111' },
+  stepperValue: { flex: 1, fontSize: 15, color: '#111111', textAlign: 'center' },
   mono: { fontFamily: 'Menlo', fontSize: 12 },
   button: { borderWidth: 1, borderColor: '#777777', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
   buttonText: { fontSize: 15, color: '#111111' },
