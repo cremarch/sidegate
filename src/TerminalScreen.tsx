@@ -108,7 +108,7 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
           </View>
         )}
         {(phase.kind === 'waiting' || phase.kind === 'stopped') && (
-          <View style={styles.overlay} pointerEvents="box-none">
+          <View style={[styles.overlay, styles.overlayBottom]} pointerEvents="box-none">
             <View style={styles.banner} testID="disconnected">
               <Text style={styles.bannerTitle}>
                 {phase.kind === 'waiting' ? 'まもなく再試行します' : '接続していません'}
@@ -145,6 +145,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
   },
+  // 切断の案内は下に出す。コマンドが残したメッセージは画面の上のほうにあるので、隠さない。
+  overlayBottom: { top: undefined, bottom: 24 },
   banner: {
     width: '100%',
     maxWidth: 420,
