@@ -9,6 +9,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dev.cremarch.sidegate",
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "同じネットワーク上の Mac に SSH で接続するために使います。"
       },
