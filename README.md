@@ -84,9 +84,20 @@ Node.js と CocoaPods は nix の開発シェルで用意する。Xcode は別�
 ```sh
 nix develop
 npm install
-npm run typecheck
 npm run ios        # 開発ビルドを作って実機 / シミュレータで起動
 ```
+
+### 確認
+
+```sh
+npm run typecheck      # 型の検査
+npm run format:check   # 整形の確認(直すときは npm run format)
+npm test               # テスト
+```
+
+テストは `test/` にあり、Node.js に付属のテスト機能で動かす(追加のライブラリは使わない)。対象は、画面や SSH に触れずに確かめられる部分(キー入力の変換、スマート句読点の戻し、base64)。
+
+プルリクエストと main への push では、GitHub Actions(`.github/workflows/ci.yml`)が同じ 3 つを実行する。
 
 ### 実機に入れる
 

@@ -6,7 +6,8 @@ iPhone / iPad 向けの小さな SSH ターミナル。概要・機能の範囲�
 - 機能は増やさない方針。`README.md` の「入れない機能」に当たるものは、頼まれない限り実装しない。
 - 対象は iOS / iPadOS のみ。Android と Web は対象外。
 - コマンドは `nix develop` の中で実行する(Node.js と CocoaPods はそこで入る)。
-- 型チェックは `npm run typecheck`。
+- 作業を終える前に `npm run typecheck`(型の検査)、`npm run format:check`(整形の確認)、`npm test`(テスト)を通す。CI も同じ 3 つを実行する。
+- テストは `test/` に置き、Node.js 付属の `node:test` で書く。
 
 以下は Expo テンプレート由来の共通ルール。
 
