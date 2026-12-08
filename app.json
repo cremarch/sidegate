@@ -16,9 +16,6 @@
       },
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "同じネットワーク上の Mac に SSH で接続するために使います。"
-      },
-      "config": {
-        "usesNonExemptEncryption": true
       }
     },
     "plugins": [
