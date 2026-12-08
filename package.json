@@ -1,6 +1,7 @@
 {
   "name": "sidegate",
   "version": "1.0.0",
+  "license": "MIT",
   "main": "index.ts",
   "dependencies": {
     "@osuki-dev/react-native-ssh": "^0.3.1",
