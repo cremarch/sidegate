@@ -53,7 +53,7 @@ iPhone / iPad 向けの、小さくて操作がわかりやすい SSH ターミ�
 2. **M1 接続の土台**(済み): 鍵の生成と保管、設定画面、ホスト鍵の確認
 3. **M2 使い勝手**(済み): 補助キーバー、接続後のコマンドの自動実行、復帰時の再接続
 4. **M3 仕上げ**(済み): 文字サイズ、エラー表示、アイコン
-5. **M4 配布**(これから): TestFlight で、ケーブルなしで実機に入れられるようにする
+5. **M4 配布**(進行中): TestFlight で、ケーブルなしで実機に入れられるようにする。App Store Connect への登録と、ビルド 1 の内部テストへの配布までは済んだ。TestFlight から実機に入れての確認はこれから
 
 実機は iPhone 13 と iPad Air(第 4 世代)で確認している。確認したのは、接続、日本語入力、背面からの復帰、回線切断からの再接続、herdr の表示と操作、2 台を同じ herdr セッションに同時につないだときの画面サイズ。
 
@@ -114,6 +114,41 @@ xcrun devicectl device install app --device <端末の UDID> \
 ```
 
 端末の UDID は `xcrun devicectl list devices` で分かる。初めての端末は、`xcodebuild` に `-allowProvisioningDeviceRegistration` を足して登録する。
+
+### TestFlight で配る
+
+App Store Connect に登録済み(アプリ名 Sidegate、バンドル ID `dev.cremarch.sidegate`)。内部テストのグループ `dev` に、新しいビルドが自動で配られる。内部テストは Apple の審査なしで使える。
+
+1. `app.json` の `ios.buildNumber` を 1 つ上げる。同じバージョンで、一度送ったビルド番号は使えない。
+2. 配布用のアーカイブを作り、App Store Connect に送る。チーム ID は引数で渡す。
+
+```sh
+npx expo prebuild -p ios
+cd ios
+xcodebuild -workspace Sidegate.xcworkspace -scheme Sidegate -configuration Release \
+  -destination "generic/platform=iOS" -archivePath build/Sidegate.xcarchive \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=<チーム ID> CODE_SIGN_STYLE=Automatic archive
+xcodebuild -exportArchive -archivePath build/Sidegate.xcarchive \
+  -exportOptionsPlist ExportOptions.plist -exportPath build/export -allowProvisioningUpdates
+```
+
+`ExportOptions.plist` は次の内容で `ios/` に置く(`ios/` は生成物なのでリポジトリには入らない)。署名は Apple 側で管理する配布用証明書で行われる。
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>signingStyle</key><string>automatic</string>
+</dict>
+</plist>
+```
+
+送ったあと、Apple 側の処理に数分から 30 分ほどかかる。処理が終わると、TestFlight アプリから入れられる。TestFlight のビルドは 90 日で期限が切れる。
+
+暗号化の申告は、App Store Connect の質問に「標準的な暗号化アルゴリズム」「フランスでは配信しない」と答えた。この回答では申告の必要がない扱いになるので、`app.json` に `usesNonExemptEncryption: false` を書いている。暗号化の使い方を変えたり、フランスで配信したりするときは、申告を見直す。
 
 ### アイコン
 
