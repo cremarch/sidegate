@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 
@@ -17,6 +27,7 @@ import {
   type KnownHost,
   type Settings,
 } from './store';
+import { monoFont, usePalette, type Palette } from './theme';
 
 type Props = {
   initial: Settings | null;
@@ -24,6 +35,8 @@ type Props = {
 };
 
 export function SetupScreen({ initial, onDone }: Props) {
+  const palette = usePalette();
+  const styles = createStyles(palette);
   const [host, setHost] = useState(initial?.host ?? '');
   const [port, setPort] = useState(String(initial?.port ?? 22));
   const [username, setUsername] = useState(initial?.username ?? '');
@@ -85,156 +98,307 @@ export function SetupScreen({ initial, onDone }: Props) {
     ]);
   };
 
+  // 入力欄の共通の設定。暗いモードではキーボードも暗くする。
+  const inputProps: TextInputProps = {
+    placeholderTextColor: palette.placeholder,
+    keyboardAppearance: palette.scheme,
+    selectionColor: palette.tint,
+  };
+
+  const atMin = fontSizePercent <= MIN_FONT_SIZE_PERCENT;
+  const atMax = fontSizePercent >= MAX_FONT_SIZE_PERCENT;
+
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+      <View style={styles.header}>
+        <Text style={styles.title}>設定</Text>
+        <Pressable testID="done" style={styles.doneButton} onPress={done} hitSlop={8}>
+          {({ pressed }) => <Text style={[styles.doneText, pressed && styles.pressed]}>完了</Text>}
+        </Pressable>
+      </View>
+
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>設定</Text>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          <Section title="接続先" styles={styles}>
+            <Row label="ホスト" styles={styles}>
+              <TextInput
+                {...inputProps}
+                style={styles.input}
+                testID="host"
+                value={host}
+                onChangeText={setHost}
+                placeholder="mac.example.ts.net"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
+            </Row>
+            <Row label="ポート" styles={styles}>
+              <TextInput
+                {...inputProps}
+                style={styles.input}
+                testID="port"
+                value={port}
+                onChangeText={setPort}
+                placeholder="22"
+                keyboardType="number-pad"
+              />
+            </Row>
+            <Row label="ユーザー" styles={styles} last>
+              <TextInput
+                {...inputProps}
+                style={styles.input}
+                testID="username"
+                value={username}
+                onChangeText={setUsername}
+                placeholder="user"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </Row>
+          </Section>
 
-          <Text style={styles.label}>接続先</Text>
-          <TextInput
-            style={styles.field}
-            testID="host"
-            value={host}
-            onChangeText={setHost}
-            placeholder="ホスト(例: mac.example.ts.net)"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-          />
-          <TextInput
-            testID="port"
-            style={styles.field}
-            value={port}
-            onChangeText={setPort}
-            placeholder="ポート"
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={styles.field}
-            testID="username"
-            value={username}
-            onChangeText={setUsername}
-            placeholder="ユーザー"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+          <Section title="接続後に実行するコマンド" footer="空欄ならログインシェルを開く" styles={styles}>
+            <View style={styles.row}>
+              <TextInput
+                {...inputProps}
+                style={[styles.input, styles.inputFull, styles.mono]}
+                testID="command"
+                value={command}
+                onChangeText={(text) => setCommand(toPlainText(text))}
+                placeholder="herdr"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          </Section>
 
-          <Text style={styles.label}>接続後に実行するコマンド</Text>
-          <TextInput
-            style={styles.field}
-            testID="command"
-            value={command}
-            onChangeText={(text) => setCommand(toPlainText(text))}
-            placeholder="herdr"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <Text style={styles.hint}>空欄ならログインシェルを開く</Text>
+          <Section title="文字サイズ" footer="端末の画面では、ピンチで一時的に拡大と縮小もできる" styles={styles}>
+            <View style={[styles.row, styles.stepper]}>
+              <Pressable
+                testID="font-size-down"
+                style={({ pressed }) => [styles.stepperButton, pressed && styles.pressed]}
+                onPress={() => changeFontSize(-FONT_SIZE_PERCENT_STEP)}
+                disabled={atMin}
+                hitSlop={6}
+              >
+                <Text style={[styles.stepperSign, atMin && styles.disabled]}>−</Text>
+              </Pressable>
+              <Text style={styles.stepperValue} testID="font-size">
+                {fontSizePercent}%
+              </Text>
+              <Pressable
+                testID="font-size-up"
+                style={({ pressed }) => [styles.stepperButton, pressed && styles.pressed]}
+                onPress={() => changeFontSize(FONT_SIZE_PERCENT_STEP)}
+                disabled={atMax}
+                hitSlop={6}
+              >
+                <Text style={[styles.stepperSign, atMax && styles.disabled]}>＋</Text>
+              </Pressable>
+            </View>
+          </Section>
 
-          <Text style={styles.label}>文字サイズ</Text>
-          <View style={styles.stepper}>
-            <Pressable
-              testID="font-size-down"
-              style={styles.stepperButton}
-              onPress={() => changeFontSize(-FONT_SIZE_PERCENT_STEP)}
-              disabled={fontSizePercent <= MIN_FONT_SIZE_PERCENT}
-            >
-              <Text style={styles.stepperSign}>−</Text>
-            </Pressable>
-            <Text style={styles.stepperValue} testID="font-size">
-              {fontSizePercent}%
-            </Text>
-            <Pressable
-              testID="font-size-up"
-              style={styles.stepperButton}
-              onPress={() => changeFontSize(FONT_SIZE_PERCENT_STEP)}
-              disabled={fontSizePercent >= MAX_FONT_SIZE_PERCENT}
-            >
-              <Text style={styles.stepperSign}>＋</Text>
-            </Pressable>
-          </View>
+          <Section
+            title="このアプリの鍵"
+            footer="コピーした公開鍵を Mac の ~/.ssh/authorized_keys に追加する"
+            styles={styles}
+          >
+            <View style={[styles.row, styles.separated]}>
+              <Text style={[styles.mono, styles.keyText]} numberOfLines={3} selectable>
+                {publicKey || '生成しています…'}
+              </Text>
+            </View>
+            <ActionRow
+              testID="copy-public-key"
+              label={copied ? '✓ コピーしました' : '公開鍵をコピー'}
+              onPress={copyPublicKey}
+              disabled={!publicKey}
+              styles={styles}
+            />
+          </Section>
 
-          <Text style={styles.label}>このアプリの鍵</Text>
-          <Text style={[styles.field, styles.mono]} numberOfLines={2} selectable>
-            {publicKey || '生成しています…'}
-          </Text>
-          <Pressable testID="copy-public-key" style={styles.button} onPress={copyPublicKey} disabled={!publicKey}>
-            <Text style={styles.buttonText}>{copied ? 'コピーしました' : '公開鍵をコピー'}</Text>
-          </Pressable>
-          <Text style={styles.hint}>コピーした公開鍵を Mac の ~/.ssh/authorized_keys に追加する</Text>
+          <Section
+            title="接続先の確認"
+            footer="Mac で ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub を実行すると、照合する指紋が表示される"
+            styles={styles}
+          >
+            <View style={[styles.row, knownHost && styles.separated]}>
+              {knownHost ? (
+                <View style={styles.fingerprintBlock}>
+                  <Text style={styles.badge}>登録済み</Text>
+                  <Text style={[styles.mono, styles.keyText]} numberOfLines={1} selectable>
+                    {knownHost.fingerprint}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.placeholderText}>未登録(初回接続時に確認します)</Text>
+              )}
+            </View>
+            {knownHost && (
+              <ActionRow
+                testID="forget-known-host"
+                label="登録を消す"
+                tone="danger"
+                onPress={async () => {
+                  await forgetKnownHost();
+                  setKnownHost(null);
+                }}
+                styles={styles}
+              />
+            )}
+          </Section>
 
-          <Text style={styles.label}>接続先の確認</Text>
-          <Text style={[styles.field, styles.mono]} numberOfLines={1}>
-            {knownHost ? `${knownHost.fingerprint}(登録済み)` : '未登録(初回接続時に確認します)'}
-          </Text>
-          <Text style={styles.hint}>
-            Mac で ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub を実行すると、照合する指紋が表示される
-          </Text>
-          {knownHost && (
-            <Pressable
-              testID="forget-known-host"
-              style={styles.button}
-              onPress={async () => {
-                await forgetKnownHost();
-                setKnownHost(null);
-              }}
-            >
-              <Text style={styles.buttonText}>登録を消す</Text>
-            </Pressable>
-          )}
-
-          <Pressable testID="done" style={styles.primary} onPress={done}>
-            <Text style={styles.primaryText}>完了</Text>
-          </Pressable>
-          <Pressable style={styles.danger} onPress={regenerate}>
-            <Text style={styles.dangerText}>鍵を作り直す</Text>
-          </Pressable>
+          <Section styles={styles}>
+            <ActionRow label="鍵を作り直す" tone="danger" onPress={regenerate} styles={styles} />
+          </Section>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#ffffff' },
-  fill: { flex: 1 },
-  content: { padding: 16, gap: 8, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  title: { fontSize: 18, fontWeight: '600', textAlign: 'center', marginBottom: 4 },
-  label: { fontSize: 13, fontWeight: '600', color: '#555555', marginTop: 12 },
-  hint: { fontSize: 12, color: '#777777' },
-  field: {
-    borderWidth: 1,
-    borderColor: '#bbbbbb',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: '#111111',
-  },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepperButton: {
-    width: 56,
-    borderWidth: 1,
-    borderColor: '#777777',
-    borderRadius: 8,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  stepperSign: { fontSize: 18, color: '#111111' },
-  stepperValue: { flex: 1, fontSize: 15, color: '#111111', textAlign: 'center' },
-  mono: { fontFamily: 'Menlo', fontSize: 12 },
-  button: { borderWidth: 1, borderColor: '#777777', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
-  buttonText: { fontSize: 15, color: '#111111' },
-  primary: { backgroundColor: '#1a73e8', borderRadius: 8, paddingVertical: 12, alignItems: 'center', marginTop: 20 },
-  primaryText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  danger: {
-    borderWidth: 1,
-    borderColor: '#c62828',
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  dangerText: { color: '#c62828', fontSize: 15 },
-});
+type Styles = ReturnType<typeof createStyles>;
+
+/** 見出しと注記のついた、角の丸いまとまり。iOS の設定アプリと同じ形。 */
+function Section({
+  title,
+  footer,
+  styles,
+  children,
+}: {
+  title?: string;
+  footer?: string;
+  styles: Styles;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      {title && <Text style={styles.sectionTitle}>{title}</Text>}
+      <View style={styles.card}>{children}</View>
+      {footer && <Text style={styles.footer}>{footer}</Text>}
+    </View>
+  );
+}
+
+/** 左に項目名、右に入力欄を置く 1 行。 */
+function Row({
+  label,
+  last,
+  styles,
+  children,
+}: {
+  label: string;
+  last?: boolean;
+  styles: Styles;
+  children: ReactNode;
+}) {
+  return (
+    <View style={[styles.row, styles.labeledRow, !last && styles.separated]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+/** 押すと何かが起きる 1 行。文字の色で、普通の操作か取り消せない操作かを分ける。 */
+function ActionRow({
+  label,
+  onPress,
+  disabled,
+  tone = 'tint',
+  testID,
+  styles,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'tint' | 'danger';
+  testID?: string;
+  styles: Styles;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.row, styles.actionRow, pressed && styles.rowPressed]}
+    >
+      <Text style={[tone === 'danger' ? styles.dangerText : styles.actionText, disabled && styles.disabled]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function createStyles(p: Palette) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: p.background },
+    fill: { flex: 1 },
+    header: {
+      height: 48,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+    },
+    title: { fontSize: 17, fontWeight: '600', color: p.text },
+    doneButton: { position: 'absolute', right: 16, top: 0, bottom: 0, justifyContent: 'center' },
+    doneText: { fontSize: 17, fontWeight: '600', color: p.tint },
+    content: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 48,
+      gap: 28,
+      maxWidth: 560,
+      width: '100%',
+      alignSelf: 'center',
+    },
+    section: { gap: 6 },
+    sectionTitle: {
+      fontSize: 13,
+      color: p.secondaryText,
+      marginLeft: 16,
+    },
+    footer: { fontSize: 12, lineHeight: 17, color: p.secondaryText, marginHorizontal: 16 },
+    card: { backgroundColor: p.card, borderRadius: 12, overflow: 'hidden' },
+    row: { minHeight: 46, paddingHorizontal: 16, paddingVertical: 11, justifyContent: 'center' },
+    separated: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.separator },
+    labeledRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    rowLabel: { fontSize: 16, color: p.text, width: 76 },
+    input: { flex: 1, fontSize: 16, color: p.text, padding: 0, textAlign: 'right' },
+    inputFull: { textAlign: 'left' },
+    mono: { fontFamily: monoFont },
+    keyText: { fontSize: 12, lineHeight: 18, color: p.secondaryText },
+    placeholderText: { fontSize: 15, color: p.secondaryText },
+    fingerprintBlock: { gap: 4 },
+    badge: { fontSize: 12, fontWeight: '600', color: p.tint },
+    stepper: { flexDirection: 'row', alignItems: 'center' },
+    stepperButton: {
+      width: 44,
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: p.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepperSign: { fontSize: 18, color: p.text },
+    stepperValue: {
+      flex: 1,
+      fontSize: 17,
+      fontWeight: '600',
+      color: p.text,
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    actionRow: { alignItems: 'center' },
+    actionText: { fontSize: 16, color: p.tint },
+    dangerText: { fontSize: 16, color: p.danger },
+    rowPressed: { backgroundColor: p.separator },
+    pressed: { opacity: 0.5 },
+    disabled: { opacity: 0.35 },
+  });
+}

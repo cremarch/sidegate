@@ -29,7 +29,7 @@ export default function App() {
       {/* 初回起動だけは設定から始まる。 */}
       {editing || !settings ? (
         <>
-          <StatusBar style="dark" />
+          <StatusBar style="auto" />
           <SetupScreen
             initial={settings}
             onDone={(next) => {

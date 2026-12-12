@@ -47,7 +47,7 @@ env:
     commands:
       - tapOn: 信頼して接続
 - extendedWaitUntil:
-    visible: ● 接続中.*
+    visible: 接続中.*
     timeout: 15000
 - tapOn:
     point: 50%,40%
