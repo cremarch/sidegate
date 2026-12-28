@@ -62,7 +62,7 @@ export class Session {
     void this.connect();
   }
 
-  /** 設定を開いたとき。接続もタイマーも残さない。 */
+  /** 接続先を変えて作り直すときと、アプリを閉じるとき。接続もタイマーも残さない。 */
   dispose(): void {
     this.attempt?.abort();
     this.attempt = null;

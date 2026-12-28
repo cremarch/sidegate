@@ -75,12 +75,12 @@ Halt ==
 ----------------------------------------------------------------------------
 (* 利用者の操作。背面にいる間は何も操作できない *)
 
-\* 前面に戻る。切れたまま止まっていたら、待たずにつなぎ直す。
+\* 前面に戻る。切れたまま止まっていたら、待たずにつなぎ直す (設定画面を開いていても)。
 \* つながっているつもりのときは何もしない (切れていれば、切断の知らせが届く)
 Foreground ==
     /\ app = "background"
     /\ app' = "foreground"
-    /\ IF screen = "terminal" /\ phase \in {"waiting", "stopped"}
+    /\ IF phase \in {"waiting", "stopped"}
           THEN Start
           ELSE UNCHANGED <<phase, pending, timer, live, alive>>
     /\ last' = "Foreground"
@@ -94,24 +94,36 @@ Background ==
     /\ last' = "Background"
     /\ UNCHANGED <<screen, phase, pending, stale, live, alive, zombie, net, trust, serverKey, auth>>
 
+\* 設定を開く。接続はそのまま続ける
 OpenSettings ==
     /\ Visible
     /\ screen' = "settings"
-    /\ Halt
     /\ last' = "OpenSettings"
-    /\ UNCHANGED <<app, zombie, net, trust, serverKey, auth>>
+    /\ UNCHANGED <<app, phase, pending, stale, live, alive, zombie, timer, net, trust, serverKey, auth>>
 
-\* 設定の「完了」。接続先を変えたら指紋の登録は消える
-SettingsDone(newHost) ==
+\* 設定の「完了」。
+\* reconnect: 接続先やコマンドを変えた、または指紋の登録を消したので、つなぎ直す。
+\*   今の接続と進行中の試行は捨てる。初回 (まだ接続がない) は必ずつなぐ。
+\* newHost: 接続先を変えたので、指紋の登録が消える。
+\* つなぎ直さないときも、切れていたら待たずにやり直す
+SettingsDone(reconnect, newHost) ==
     /\ app = "foreground"
     /\ screen = "settings"
     /\ screen' = "terminal"
-    /\ Start
+    /\ (newHost \/ phase = "idle") => reconnect
+    /\ IF reconnect
+          THEN /\ pending => stale < MaxStale
+               /\ stale' = IF pending THEN stale + 1 ELSE stale
+               /\ Start
+          ELSE /\ stale' = stale
+               /\ IF phase \in {"waiting", "stopped"}
+                     THEN Start
+                     ELSE UNCHANGED <<phase, pending, timer, live, alive>>
     /\ IF newHost
           THEN trust' = "unknown" /\ serverKey' = "same"
           ELSE UNCHANGED <<trust, serverKey>>
     /\ last' = "SettingsDone"
-    /\ UNCHANGED <<app, stale, zombie, net, auth>>
+    /\ UNCHANGED <<app, zombie, net, auth>>
 
 \* 設定の「登録を消す」
 ForgetHost ==
@@ -283,7 +295,7 @@ KeyChanges ==
 
 Next ==
     \/ Foreground \/ Background \/ OpenSettings \/ ForgetHost \/ RetryNow
-    \/ \E newHost \in BOOLEAN : SettingsDone(newHost)
+    \/ \E reconnect, newHost \in BOOLEAN : SettingsDone(reconnect, newHost)
     \/ TrustAccept \/ TrustDecline
     \/ Result
     \/ SilentDrop \/ Disconnected \/ SessionEnded \/ TimerFires
@@ -329,17 +341,20 @@ PendingIffConnecting == pending <=> phase \in {"connecting", "awaitingTrust"}
 \* 4. タイマーが動くのは、前面にいて「再試行待ち」のときだけ
 TimerOnlyWhileWaiting == timer <=> (phase = "waiting" /\ app = "foreground")
 
-\* 5. 設定画面を開いている間は、接続もタイマーも残さない
-QuietInSettings == screen = "settings" <=> phase = "idle"
+\* 5. 設定画面を開いても、接続は切らない
+SettingsKeepsConnection ==
+    [][last' = "OpenSettings" => UNCHANGED <<phase, pending, live, alive, timer>>]_vars
 
-\* 6. 登録と違う指紋の相手には、決してつながない
+\* 6. 登録と違う指紋の相手には、決してつながない。
+\*    (つながったあとで登録を消すことはできるので、つながる瞬間について述べる)
 ConnectedOnlyToTrustedKey ==
-    phase = "connected" => (trust = "known" /\ serverKey = "same")
+    [][(phase' = "connected" /\ phase # "connected")
+          => (trust' = "known" /\ serverKey' = "same")]_vars
 
 \* 7. 止まった状態から抜けるのは、利用者が何かしたときだけ (勝手に再試行しない)
 StoppedNeedsUser ==
     [][(phase = "stopped" /\ phase' # "stopped")
-          => last' \in {"RetryNow", "OpenSettings", "Foreground"}]_vars
+          => last' \in {"RetryNow", "SettingsDone", "Foreground"}]_vars
 
 \* 8. 背面にいる間は、新しい試行を始めない
 NoStartInBackground ==

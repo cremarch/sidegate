@@ -9,6 +9,10 @@ export type Settings = {
   command: string;
   /** 端末の文字サイズ (%)。この項目ができる前に保存した設定にはない。 */
   fontSizePercent?: number;
+  /** 端末の配色の id。この項目ができる前に保存した設定にはない。 */
+  terminalThemeId?: string;
+  /** 画面キーボードの上に補助キーバーを出すか。この項目ができる前に保存した設定にはなく、そのときは出す。 */
+  showsAccessoryBar?: boolean;
 };
 
 export const DEFAULT_FONT_SIZE_PERCENT = 100;
