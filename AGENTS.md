@@ -7,7 +7,18 @@ iPhone / iPad 向けの小さな SSH ターミナル。概要・機能の範囲�
 - 対象は iOS / iPadOS のみ。Android と Web は対象外。
 - コマンドは `nix develop` の中で実行する(Node.js と CocoaPods はそこで入る)。
 - 作業を終える前に `npm run typecheck`(型の検査)、`npm run format:check`(整形の確認)、`npm test`(テスト)を通す。CI も同じ 3 つを実行する。
-- テストは `test/` に置き、Node.js 付属の `node:test` で書く。
+- テストは `test/` に置き、Node.js 付属の `node:test` で書く。1 本だけ動かすときは `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/keyboardInput.test.ts`。テストの対象は画面や SSH に触れない純粋な関数に限る。
+- 整形は `npm run format`。対象は `App.tsx` `index.ts` `src` `test` だけ。
+- 起動は `npm run ios`(開発ビルド。Expo Go では動かない)。シミュレータで接続までを通すには `.maestro/connect.yaml`(手順は `README.md`「シミュレータでの確認」)。画面キーボードと補助キーバーは実機でしか確かめられない。
+- `ios/` は `expo prebuild` の生成物で git に入らない。チーム ID などはリポジトリに書かない。
+
+## 構成
+
+- 画面遷移にルーターは使わない。`App.tsx` が設定を読み、未設定か編集中なら `SetupScreen`、それ以外は `TerminalScreen` を出すだけ。下の Expo テンプレートの「Expo Router を使う」は、このリポジトリには当てはまらない。
+- `src/session.ts` の `Session` が接続の状態機械(接続、ホスト鍵の確認、生存確認、指数バックオフの再接続、前面/背面)を持つ。状態は `Phase`。設計は `docs/reconnect.md`、TLA+ の仕様は `docs/reconnect/`。状態遷移を変えるときはこれらも合わせて直す。設定画面を開いている間は `Session` 自体を作らない。
+- `src/TerminalScreen.tsx` は `expo-libghostty` の端末ビューと `Session` をつなぐ。キー入力は `src/keyboardInput.ts` のフィルタ、貼り付けの記号の戻しは `src/plainText.ts` を通す。
+- `src/store.ts` が設定・秘密鍵・既知ホスト鍵を `expo-secure-store`(キーチェーン)に保存する。
+- 色とフォントは `src/theme.ts` に集める。
 
 以下は Expo テンプレート由来の共通ルール。
 

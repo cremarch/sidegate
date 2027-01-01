@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TerminalView, type TerminalViewRef } from 'expo-libghostty';
 
@@ -7,6 +7,7 @@ import { base64ToBytes, bytesToBase64 } from './base64';
 import { createKeyboardInputFilter } from './keyboardInput';
 import { Session, type Phase } from './session';
 import { DEFAULT_FONT_SIZE_PERCENT, type Settings } from './store';
+import { monoFont, terminalColors as c, terminalTheme } from './theme';
 
 type Props = {
   settings: Settings;
@@ -17,12 +18,43 @@ type Props = {
 const BASE_FONT_SIZE = 10.5;
 
 const LABELS: Record<Phase['kind'], string> = {
-  connecting: '◌ 接続しています…',
-  awaitingTrust: '◌ 接続先の確認',
-  connected: '● 接続中',
-  waiting: '○ 切断(まもなく再試行)',
-  stopped: '○ 切断',
+  connecting: '接続しています…',
+  awaitingTrust: '接続先の確認',
+  connected: '接続中',
+  waiting: '切断(まもなく再試行)',
+  stopped: '切断',
 };
+
+const DOT_COLORS: Record<Phase['kind'], string> = {
+  connecting: c.pending,
+  awaitingTrust: c.pending,
+  connected: c.connected,
+  waiting: c.pending,
+  stopped: c.stopped,
+};
+
+/** 状態を表す丸。つなごうとしている間だけ、ゆっくり明滅する。 */
+function StatusDot({ kind }: { kind: Phase['kind'] }) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const busy = kind === 'connecting' || kind === 'waiting';
+
+  useEffect(() => {
+    if (!busy) {
+      opacity.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.3, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [busy, opacity]);
+
+  return <Animated.View style={[styles.dot, { backgroundColor: DOT_COLORS[kind], opacity }]} />;
+}
 
 export function TerminalScreen({ settings, onOpenSettings }: Props) {
   const terminal = useRef<TerminalViewRef>(null);
@@ -78,32 +110,54 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.bar}>
+        <StatusDot kind={phase.kind} />
         <Text style={styles.status} numberOfLines={1} testID="status">
-          {LABELS[phase.kind]} — {settings.host}
+          {LABELS[phase.kind]}
+          <Text style={styles.host}>
+            {'  '}
+            {settings.host}
+          </Text>
         </Text>
-        <Pressable onPress={onOpenSettings} hitSlop={8} testID="open-settings">
-          <Text style={styles.link}>設定</Text>
+        <Pressable
+          onPress={onOpenSettings}
+          hitSlop={8}
+          testID="open-settings"
+          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+        >
+          <Text style={styles.chipText}>設定</Text>
         </Pressable>
       </View>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <TerminalView ref={terminal} style={styles.fill} fontSize={fontSize} onInput={onInput} onResize={onResize} />
+        <TerminalView
+          ref={terminal}
+          style={styles.fill}
+          fontSize={fontSize}
+          theme={terminalTheme}
+          onInput={onInput}
+          onResize={onResize}
+        />
         {phase.kind === 'awaitingTrust' && (
           <View style={styles.overlay} pointerEvents="box-none">
             <View style={styles.banner} testID="trust-prompt">
               <Text style={styles.bannerTitle}>初めての接続先です</Text>
               <Text style={styles.bannerReason}>Mac 側で表示した指紋と同じことを確認してください。</Text>
-              <Text style={styles.fingerprint} selectable>
-                {settings.host}
-                {'\n'}
-                {phase.hostKey.algorithm}
-                {'\n'}
-                {phase.hostKey.fingerprint}
-              </Text>
-              <Pressable style={styles.primary} onPress={() => session.current?.acceptTrust()} testID="trust-accept">
+              <View style={styles.fingerprintBox}>
+                <Text style={styles.fingerprintHost}>{settings.host}</Text>
+                <Text style={styles.fingerprint} selectable>
+                  {phase.hostKey.algorithm}
+                  {'\n'}
+                  {phase.hostKey.fingerprint}
+                </Text>
+              </View>
+              <Pressable
+                style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+                onPress={() => session.current?.acceptTrust()}
+                testID="trust-accept"
+              >
                 <Text style={styles.primaryText}>信頼して接続</Text>
               </Pressable>
               <Pressable
-                style={styles.secondary}
+                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
                 onPress={() => session.current?.declineTrust()}
                 testID="trust-decline"
               >
@@ -115,11 +169,18 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
         {(phase.kind === 'waiting' || phase.kind === 'stopped') && (
           <View style={[styles.overlay, styles.overlayBottom]} pointerEvents="box-none">
             <View style={styles.banner} testID="disconnected">
-              <Text style={styles.bannerTitle}>
-                {phase.kind === 'waiting' ? 'まもなく再試行します' : '接続していません'}
-              </Text>
+              <View style={styles.bannerHeading}>
+                <StatusDot kind={phase.kind} />
+                <Text style={styles.bannerTitle}>
+                  {phase.kind === 'waiting' ? 'まもなく再試行します' : '接続していません'}
+                </Text>
+              </View>
               <Text style={styles.bannerReason}>{phase.reason}</Text>
-              <Pressable style={styles.primary} onPress={() => session.current?.retryNow()} testID="retry">
+              <Pressable
+                style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+                onPress={() => session.current?.retryNow()}
+                testID="retry"
+              >
                 <Text style={styles.primaryText}>今すぐ再試行</Text>
               </Pressable>
             </View>
@@ -131,51 +192,60 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1e1e1e' },
+  root: { flex: 1, backgroundColor: c.background },
   fill: { flex: 1 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 8,
+    paddingLeft: 14,
+    paddingRight: 10,
+    paddingVertical: 6,
   },
-  status: { flex: 1, color: '#d4d4d4', fontSize: 13 },
-  link: { color: '#6cb0ff', fontSize: 15 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  status: { flex: 1, color: c.text, fontSize: 13, fontWeight: '500' },
+  host: { color: c.muted, fontWeight: '400' },
+  chip: { backgroundColor: c.chip, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 },
+  chipText: { color: c.text, fontSize: 14 },
   overlay: {
     position: 'absolute',
     left: 0,
     right: 0,
     top: '20%',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
   },
   // 切断の案内は下に出す。コマンドが残したメッセージは画面の上のほうにあるので、隠さない。
-  overlayBottom: { top: undefined, bottom: 24 },
+  overlayBottom: { top: undefined, bottom: 20 },
   banner: {
     width: '100%',
     maxWidth: 420,
-    padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#ffffff',
-    gap: 8,
+    padding: 18,
+    borderRadius: 16,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.cardBorder,
+    gap: 10,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
   },
-  bannerTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center' },
-  bannerReason: { fontSize: 13, color: '#444444' },
-  fingerprint: { fontFamily: 'Menlo', fontSize: 12, color: '#111111' },
+  bannerHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bannerTitle: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
+  bannerReason: { fontSize: 13, lineHeight: 19, color: c.text },
+  fingerprintBox: { backgroundColor: c.inset, borderRadius: 10, padding: 12, gap: 4 },
+  fingerprintHost: { fontSize: 13, fontWeight: '600', color: '#ffffff' },
+  fingerprint: { fontFamily: monoFont, fontSize: 12, lineHeight: 18, color: c.connected },
   primary: {
-    backgroundColor: '#1a73e8',
-    borderRadius: 8,
-    paddingVertical: 10,
+    backgroundColor: c.connected,
+    borderRadius: 10,
+    paddingVertical: 12,
     alignItems: 'center',
+    marginTop: 4,
   },
-  primaryText: { color: '#ffffff', fontWeight: '600' },
-  secondary: {
-    borderWidth: 1,
-    borderColor: '#777777',
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  secondaryText: { color: '#111111' },
+  primaryText: { color: c.background, fontSize: 15, fontWeight: '700' },
+  secondary: { borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
+  secondaryText: { color: c.text, fontSize: 15 },
+  pressed: { opacity: 0.6 },
 });
