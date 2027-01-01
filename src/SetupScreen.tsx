@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -27,11 +28,18 @@ import {
   type KnownHost,
   type Settings,
 } from './store';
+import {
+  DEFAULT_TERMINAL_THEME_ID,
+  TERMINAL_THEMES,
+  findTerminalTheme,
+  type TerminalThemeOption,
+} from './terminalThemes';
 import { monoFont, usePalette, type Palette } from './theme';
 
 type Props = {
   initial: Settings | null;
-  onDone: (settings: Settings) => void;
+  /** forgotKnownHost: この画面で指紋の登録を消したか (接続先を変えて消えた場合も含む)。 */
+  onDone: (settings: Settings, forgotKnownHost: boolean) => void;
 };
 
 export function SetupScreen({ initial, onDone }: Props) {
@@ -42,6 +50,11 @@ export function SetupScreen({ initial, onDone }: Props) {
   const [username, setUsername] = useState(initial?.username ?? '');
   const [command, setCommand] = useState(initial?.command ?? 'herdr');
   const [fontSizePercent, setFontSizePercent] = useState(initial?.fontSizePercent ?? DEFAULT_FONT_SIZE_PERCENT);
+  const [terminalThemeId, setTerminalThemeId] = useState(
+    () => findTerminalTheme(initial?.terminalThemeId ?? DEFAULT_TERMINAL_THEME_ID).id,
+  );
+  const [showsAccessoryBar, setShowsAccessoryBar] = useState(initial?.showsAccessoryBar ?? true);
+  const [forgotKnownHost, setForgotKnownHost] = useState(false);
   const [publicKey, setPublicKey] = useState('');
   const [knownHost, setKnownHost] = useState<KnownHost | null>(null);
   const [copied, setCopied] = useState(false);
@@ -77,11 +90,14 @@ export function SetupScreen({ initial, onDone }: Props) {
       username: username.trim(),
       command,
       fontSizePercent,
+      terminalThemeId,
+      showsAccessoryBar,
     };
     // 接続先を変えたら、前の接続先の指紋は使えない。
-    if (initial && (initial.host !== settings.host || initial.port !== settings.port)) await forgetKnownHost();
+    const targetChanged = initial && (initial.host !== settings.host || initial.port !== settings.port);
+    if (targetChanged) await forgetKnownHost();
     await saveSettings(settings);
-    onDone(settings);
+    onDone(settings, forgotKnownHost || !!targetChanged);
   };
 
   const regenerate = () => {
@@ -203,6 +219,34 @@ export function SetupScreen({ initial, onDone }: Props) {
             </View>
           </Section>
 
+          <Section title="端末の配色" styles={styles}>
+            {TERMINAL_THEMES.map((theme, index) => (
+              <ThemeRow
+                key={theme.id}
+                theme={theme}
+                selected={theme.id === terminalThemeId}
+                last={index === TERMINAL_THEMES.length - 1}
+                onPress={() => setTerminalThemeId(theme.id)}
+                styles={styles}
+              />
+            ))}
+          </Section>
+
+          <Section
+            footer="Esc / Tab / Ctrl / Alt / 矢印 / 記号 / 貼り付けの帯。消すと、外付けキーボードがないときにこれらのキーを打てない"
+            styles={styles}
+          >
+            <View style={[styles.row, styles.labeledRow]}>
+              <Text style={styles.themeLabel}>補助キーバーを出す</Text>
+              <Switch
+                testID="shows-accessory-bar"
+                value={showsAccessoryBar}
+                onValueChange={setShowsAccessoryBar}
+                trackColor={{ true: palette.tint }}
+              />
+            </View>
+          </Section>
+
           <Section
             title="このアプリの鍵"
             footer="コピーした公開鍵を Mac の ~/.ssh/authorized_keys に追加する"
@@ -247,6 +291,7 @@ export function SetupScreen({ initial, onDone }: Props) {
                 onPress={async () => {
                   await forgetKnownHost();
                   setKnownHost(null);
+                  setForgotKnownHost(true);
                 }}
                 styles={styles}
               />
@@ -302,6 +347,42 @@ function Row({
       <Text style={styles.rowLabel}>{label}</Text>
       {children}
     </View>
+  );
+}
+
+/** 配色を選ぶ 1 行。左の見本に、その配色の背景と文字と ANSI の色を出す。 */
+function ThemeRow({
+  theme,
+  selected,
+  last,
+  onPress,
+  styles,
+}: {
+  theme: TerminalThemeOption;
+  selected: boolean;
+  last: boolean;
+  onPress: () => void;
+  styles: Styles;
+}) {
+  const { background, foreground, palette } = theme.terminal;
+  const swatches = palette ? [1, 2, 3, 4, 5, 6].map((i) => palette[i] ?? foreground) : [];
+  return (
+    <Pressable
+      testID={`terminal-theme-${theme.id}`}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, styles.labeledRow, !last && styles.separated, pressed && styles.rowPressed]}
+    >
+      <View style={[styles.themePreview, { backgroundColor: background }]}>
+        <Text style={[styles.themePreviewText, { color: foreground }]}>$_</Text>
+        {swatches.map((color, i) => (
+          <View key={i} style={[styles.themeSwatch, { backgroundColor: color }]} />
+        ))}
+      </View>
+      <Text style={styles.themeLabel}>{theme.label}</Text>
+      {selected && <Text style={styles.check}>✓</Text>}
+    </Pressable>
   );
 }
 
@@ -394,6 +475,21 @@ function createStyles(p: Palette) {
       textAlign: 'center',
       fontVariant: ['tabular-nums'],
     },
+    themePreview: {
+      width: 96,
+      height: 28,
+      borderRadius: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 7,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.separator,
+    },
+    themePreviewText: { fontFamily: monoFont, fontSize: 12, marginRight: 3 },
+    themeSwatch: { width: 7, height: 7, borderRadius: 3.5 },
+    themeLabel: { flex: 1, fontSize: 16, color: p.text },
+    check: { fontSize: 16, fontWeight: '600', color: p.tint },
     actionRow: { alignItems: 'center' },
     actionText: { fontSize: 16, color: p.tint },
     dangerText: { fontSize: 16, color: p.danger },

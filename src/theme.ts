@@ -1,5 +1,4 @@
 import { useColorScheme } from 'react-native';
-import type { TerminalTheme } from 'expo-libghostty';
 
 /** アイコンから取った色。墨色の端末画面と、若葉色の扉の枠。 */
 export const brand = {
@@ -54,7 +53,7 @@ export function usePalette(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** 端末画面の色。端末は明るいモードでも暗いままにする。 */
+/** 端末画面の、配色に左右されない部分(初回接続の確認など)の色。帯と端末の色は terminalThemes.ts。 */
 export const terminalColors = {
   background: brand.ink,
   text: '#c9d1dc',
@@ -66,18 +65,6 @@ export const terminalColors = {
   connected: brand.mint,
   pending: '#e6b450',
   stopped: '#6b7380',
-};
-
-/**
- * 端末の描画色。背景を上の帯とそろえて、境目を見せない。
- * ANSI の 16 色は既定のままにして、herdr や tmux の配色を崩さない。
- */
-export const terminalTheme: TerminalTheme = {
-  background: brand.ink,
-  foreground: '#e6e9ef',
-  cursorColor: brand.mint,
-  selectionBackground: '#3a4a5e',
-  selectionForeground: '#ffffff',
 };
 
 export const monoFont = 'Menlo';

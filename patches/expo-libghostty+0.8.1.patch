@@ -1,0 +1,63 @@
+diff --git a/node_modules/expo-libghostty/build/ExpoLibghostty.types.d.ts b/node_modules/expo-libghostty/build/ExpoLibghostty.types.d.ts
+index 0969f13..aea1c46 100644
+--- a/node_modules/expo-libghostty/build/ExpoLibghostty.types.d.ts
++++ b/node_modules/expo-libghostty/build/ExpoLibghostty.types.d.ts
+@@ -52,6 +52,8 @@ export type TerminalViewProps = {
+      * pass undefined fields to keep ghostty's defaults.
+      */
+     theme?: TerminalTheme;
++    /** Show the keyboard accessory bar (Esc / Tab / Ctrl / arrows …). iOS only; default true. */
++    showsAccessoryBar?: boolean;
+     /** User keyboard/IME input to forward to the PTY. */
+     onInput?: (event: {
+         nativeEvent: TerminalInputEvent;
+diff --git a/node_modules/expo-libghostty/ios/ExpoLibghosttyModule.swift b/node_modules/expo-libghostty/ios/ExpoLibghosttyModule.swift
+index 2f32970..19586b1 100644
+--- a/node_modules/expo-libghostty/ios/ExpoLibghosttyModule.swift
++++ b/node_modules/expo-libghostty/ios/ExpoLibghosttyModule.swift
+@@ -19,6 +19,11 @@ public class ExpoLibghosttyModule: Module {
+         view.applyTheme(theme)
+       }
+ 
++      // Keyboard accessory bar (Esc / Tab / Ctrl / arrows …). Default true.
++      Prop("showsAccessoryBar") { (view: ExpoLibghosttyView, shows: Bool?) in
++        view.showsAccessoryBar = shows ?? true
++      }
++
+       // PTY output bytes (base64) → terminal grid.
+       AsyncFunction("write") { (view: ExpoLibghosttyView, base64: String) in
+         guard let data = Data(base64Encoded: base64) else {
+diff --git a/node_modules/expo-libghostty/ios/ExpoLibghosttyView.swift b/node_modules/expo-libghostty/ios/ExpoLibghosttyView.swift
+index 12925b5..cf0e4dc 100644
+--- a/node_modules/expo-libghostty/ios/ExpoLibghosttyView.swift
++++ b/node_modules/expo-libghostty/ios/ExpoLibghosttyView.swift
+@@ -21,6 +21,16 @@ class ExpoLibghosttyView: ExpoView {
+     }
+   }
+ 
++  /// Whether the keyboard accessory bar is shown above the on-screen
++  /// keyboard. An empty item list makes `inputAccessoryView` nil.
++  var showsAccessoryBar = true {
++    didSet {
++      guard showsAccessoryBar != oldValue else { return }
++      terminalView.inputAccessoryItems = showsAccessoryBar ? TerminalInputAccessoryItem.defaultItems : []
++      terminalView.reloadInputViews()
++    }
++  }
++
+   /// Theme colors, applied through the shared controller's ghostty config —
+   /// on iOS the theme is app-wide (every terminal view of the controller),
+   /// unlike Android's per-view application. Colors accept ghostty config
+diff --git a/node_modules/expo-libghostty/src/ExpoLibghostty.types.ts b/node_modules/expo-libghostty/src/ExpoLibghostty.types.ts
+index cbd0ab4..062fb27 100644
+--- a/node_modules/expo-libghostty/src/ExpoLibghostty.types.ts
++++ b/node_modules/expo-libghostty/src/ExpoLibghostty.types.ts
+@@ -57,6 +57,8 @@ export type TerminalViewProps = {
+    * pass undefined fields to keep ghostty's defaults.
+    */
+   theme?: TerminalTheme;
++  /** Show the keyboard accessory bar (Esc / Tab / Ctrl / arrows …). iOS only; default true. */
++  showsAccessoryBar?: boolean;
+   /** User keyboard/IME input to forward to the PTY. */
+   onInput?: (event: { nativeEvent: TerminalInputEvent }) => void;
+   /** Grid resized (layout, rotation, font change); forward to the PTY. */

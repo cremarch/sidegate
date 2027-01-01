@@ -26,6 +26,8 @@ jobs:
           cache: npm
       # 型の検査とテストには、ネイティブ部品を用意する install スクリプトは要らない。
       - run: npm ci --ignore-scripts
+      # postinstall を飛ばしたので、patches/ の差分をここで当てる(型の定義も変えている)。
+      - run: npx --no-install patch-package --error-on-fail
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm test

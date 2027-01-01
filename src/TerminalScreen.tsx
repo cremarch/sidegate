@@ -7,15 +7,18 @@ import { base64ToBytes, bytesToBase64 } from './base64';
 import { createKeyboardInputFilter } from './keyboardInput';
 import { Session, type Phase } from './session';
 import { DEFAULT_FONT_SIZE_PERCENT, type Settings } from './store';
-import { monoFont, terminalColors as c, terminalTheme } from './theme';
+import { findTerminalTheme } from './terminalThemes';
+import { monoFont, terminalColors as c } from './theme';
 
 type Props = {
   settings: Settings;
+  /** 設定画面を上に重ねて開いているか。開いている間も接続は続ける。 */
+  settingsOpen: boolean;
   onOpenSettings: () => void;
 };
 
-/** 文字サイズ 100% のときの大きさ。iPhone と iPad の実機で読みやすかった値。 */
-const BASE_FONT_SIZE = 10.5;
+/** 文字サイズ 100% のときの大きさ。前の 10.5 ポイントでは大きかったので小さくした。 */
+const BASE_FONT_SIZE = 9;
 
 const LABELS: Record<Phase['kind'], string> = {
   connecting: '接続しています…',
@@ -56,13 +59,15 @@ function StatusDot({ kind }: { kind: Phase['kind'] }) {
   return <Animated.View style={[styles.dot, { backgroundColor: DOT_COLORS[kind], opacity }]} />;
 }
 
-export function TerminalScreen({ settings, onOpenSettings }: Props) {
+export function TerminalScreen({ settings, settingsOpen, onOpenSettings }: Props) {
   const terminal = useRef<TerminalViewRef>(null);
   const session = useRef<Session | null>(null);
   const size = useRef({ cols: 80, rows: 24 });
   const [phase, setPhase] = useState<Phase>({ kind: 'connecting' });
   const [filterInput] = useState(() => createKeyboardInputFilter((bytes) => session.current?.write(bytes)));
 
+  // 接続先を変えたときは、App がこの画面ごと作り直す。ここでは、作られたときの設定で 1 回だけつなぐ。
+  // 配色や文字サイズの変更では作り直さないので、接続は切れない。
   useEffect(() => {
     const created = new Session(settings, {
       onPhase: setPhase,
@@ -90,7 +95,14 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
       session.current = null;
       created.dispose();
     };
-  }, [settings]);
+  }, []);
+
+  // 設定画面を閉じたとき、切れていたら待たずにつなぎ直す。
+  const wasSettingsOpen = useRef(settingsOpen);
+  useEffect(() => {
+    if (wasSettingsOpen.current && !settingsOpen) session.current?.retryNow();
+    wasSettingsOpen.current = settingsOpen;
+  }, [settingsOpen]);
 
   const fontSize = (BASE_FONT_SIZE * (settings.fontSizePercent ?? DEFAULT_FONT_SIZE_PERCENT)) / 100;
 
@@ -107,13 +119,16 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
     session.current?.resize(size.current.cols, size.current.rows);
   }, []);
 
+  const theme = findTerminalTheme(settings.terminalThemeId);
+  const chrome = theme.chrome;
+
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.root, { backgroundColor: chrome.background }]} edges={['top', 'left', 'right']}>
       <View style={styles.bar}>
         <StatusDot kind={phase.kind} />
-        <Text style={styles.status} numberOfLines={1} testID="status">
+        <Text style={[styles.status, { color: chrome.text }]} numberOfLines={1} testID="status">
           {LABELS[phase.kind]}
-          <Text style={styles.host}>
+          <Text style={[styles.host, { color: chrome.muted }]}>
             {'  '}
             {settings.host}
           </Text>
@@ -122,9 +137,9 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
           onPress={onOpenSettings}
           hitSlop={8}
           testID="open-settings"
-          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.chip, { backgroundColor: chrome.chip }, pressed && styles.pressed]}
         >
-          <Text style={styles.chipText}>設定</Text>
+          <Text style={[styles.chipText, { color: chrome.text }]}>設定</Text>
         </Pressable>
       </View>
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
@@ -132,7 +147,8 @@ export function TerminalScreen({ settings, onOpenSettings }: Props) {
           ref={terminal}
           style={styles.fill}
           fontSize={fontSize}
-          theme={terminalTheme}
+          theme={theme.terminal}
+          showsAccessoryBar={settings.showsAccessoryBar ?? true}
           onInput={onInput}
           onResize={onResize}
         />
